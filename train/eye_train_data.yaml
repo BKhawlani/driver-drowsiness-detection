@@ -1,0 +1,6 @@
+train: "D:/PROJE/YOLO_EYE/images/train"
+val: "D:/PROJE/YOLO_EYE/images/val"
+
+nc: 2
+names: ["open_eye", "closed_eye"]
+

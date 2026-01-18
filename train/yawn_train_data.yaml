@@ -1,0 +1,5 @@
+train: Yawn_Model_Dataset/images/train
+val: Yawn_Model_Dataset/images/val
+
+nc: 2
+names: ["yawn", "no_yawn"]
