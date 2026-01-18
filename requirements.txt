@@ -1,0 +1,7 @@
+opencv-python
+numpy
+paho-mqtt
+PyQt5
+ultralytics
+mediapipe
+torch
