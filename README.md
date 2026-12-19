@@ -1,212 +1,73 @@
-# 🚗 Driver Drowsiness Detection System
+# Driver Drowsiness Detection System
 
-A **real-time driver drowsiness detection system** that combines **computer vision**, **machine learning**, and **IoT integration** to enhance road safety.
-The system detects signs of driver fatigue such as **eye closure** and **yawning**, then triggers a **physical alarm device (ESP32)** via **MQTT communication**.
+A real-time computer vision and IoT prototype for recognizing visual indicators associated with driver fatigue and distraction. It combines trained YOLO models, MediaPipe facial landmarks, temporal state logic and a PyQt desktop interface with an optional MQTT-connected embedded alert subsystem.
 
----
+**Python · Ultralytics YOLO · MediaPipe · OpenCV · PyQt5 · MQTT**
 
-## 📌 Project Motivation
+## Key capabilities
 
-Driver drowsiness is one of the leading causes of traffic accidents worldwide.
-Traditional vehicle safety systems cannot monitor the driver’s physiological state.
-This project aims to build an **intelligent, low-cost, and real-time solution** that actively monitors driver alertness and responds immediately when a dangerous state is detected.
+- Webcam or recorded-video analysis with a live desktop dashboard.
+- Model-based face, eye-state and yawn detection.
+- Facial-landmark head-pose estimation (pitch and roll).
+- Temporal tracking of blinks, prolonged eye closure, yawning and head tilt.
+- State machine distinguishing normal, drowsy, distracted, no-face and head-tilt conditions.
+- Background capture and processing threads; Qt signals safely deliver frames and statistics to the UI.
+- Optional MQTT integration with connection monitoring, retry handling and duplicate-message suppression.
 
----
+## Architecture
 
-## 🧠 System Overview
+```mermaid
+flowchart TD
+    V[Webcam or video file] --> C[OpenCV capture]
+    C --> Q[Frame queue]
+    Q --> Y[YOLO face and feature models]
+    Q --> M[MediaPipe head pose]
+    Y --> S[Temporal driver-state logic]
+    M --> S
+    S --> U[PyQt dashboard]
+    S --> A[MQTT event layer]
+    A --> E[Embedded alert prototype]
+```
 
-The project consists of **two main subsystems**:
+The application uses multiple visual signals instead of treating a single image as proof of fatigue. DriverState represents the monitored states, UiBus communicates across threads, and MqttService isolates optional messaging from the vision application.
 
-1. **Vision-Based Drowsiness Detection System (PC Side)**
-2. **Physical Alert System using ESP32 (IoT Side)**
+## Technology stack
 
-These two systems communicate wirelessly using the **MQTT protocol**.
+| Area | Tools |
+| --- | --- |
+| Vision and ML | Ultralytics YOLO, OpenCV, MediaPipe, PyTorch |
+| Numerical processing | NumPy |
+| Desktop | PyQt5, Qt signals, Python threads and queues |
+| IoT | Paho MQTT, ESP32 / Arduino firmware |
 
----
-
-## 📷 Data Sources & Feature Extraction
-
-### 👁️ Eye Closure Detection
-
-Eye-related features are extracted using **facial landmark detection**.
-The project relies on **geometric relationships** between eye landmarks rather than raw images.
-
-* Facial landmarks are detected using:
-
-  * **Dlib (68-point facial landmark model)**
-  * or **MediaPipe Face Mesh** (for higher accuracy and real-time performance)
-
-#### Eye Aspect Ratio (EAR)
-
-The **Eye Aspect Ratio (EAR)** measures eye openness based on landmark distances.
-
-[
-EAR = \frac{||p_2 - p_6|| + ||p_3 - p_5||}{2 ||p_1 - p_4||}
-]
-
-* High EAR → Eyes open
-* Low EAR (for consecutive frames) → Eyes closed → Drowsiness indicator
-
-This method does **not require a training dataset**, making it robust and efficient.
-
----
-
-### 😮 Yawning Detection (Mouth Analysis)
-
-Yawning is detected using the **Mouth Aspect Ratio (MAR)**:
-
-* Mouth landmarks are extracted from the same facial landmark model.
-* A sustained increase in MAR indicates yawning behavior.
-
-Yawning data is derived from:
-
-* **Real-time webcam frames**
-* Geometric measurements, not pre-labeled images
-
-This avoids dataset bias and improves generalization across users.
-
----
-
-## 🧪 Decision Logic
-
-The system combines multiple indicators:
-
-* Eye Aspect Ratio (EAR)
-* Mouth Aspect Ratio (MAR)
-* Duration of eye closure (frame-based threshold)
+## Repository structure
 
 ```text
-If EAR < threshold for N consecutive frames
-OR
-MAR > threshold for T duration
-→ Driver is considered DROWSY
+Final Interface.py     Desktop application and monitoring logic
+Models/                Face model
+runs/detect/           Trained eye and yawn model outputs
+train/                 Model training materials
+arduino_code/          Embedded alert implementation
+requirements.txt       Python dependencies
 ```
 
-This multi-condition approach reduces false positives.
+## Local demonstration
 
----
+Use a Python environment compatible with MediaPipe, PyTorch and the other listed dependencies. From the repository root:
 
-## 🔊 IoT-Based Physical Alarm System (ESP32)
-
-### ⚙️ Hardware Components
-
-* ESP32 microcontroller
-* Buzzer / Alarm module
-* Wi-Fi connectivity
-
----
-
-### 📡 MQTT Communication
-
-To trigger a **real physical alarm**, the system uses **MQTT**, a lightweight IoT messaging protocol.
-
-#### Why MQTT?
-
-* Low latency
-* Lightweight
-* Reliable for real-time communication
-* Ideal for embedded systems
-
----
-
-### 🔁 Communication Flow
-
-1. The Python application publishes a message when drowsiness is detected.
-2. The ESP32 subscribes to a specific MQTT topic.
-3. Upon receiving the message, the ESP32 activates the alarm.
-
-```text
-PC (Python) → MQTT Broker → ESP32 → Alarm
+```bash
+python -m venv .venv
+# Activate the virtual environment for your operating system
+python -m pip install -r requirements.txt
+python "Final Interface.py"
 ```
 
----
+The application expects trained weights in Models/yolov8n_face.pt, runs/detect/eye_detect/weights/best.pt and runs/detect/yawn_detect/weights/best.pt. Ensure these artifacts are available. For a local visual demonstration, disable MQTT with MQTT_ENABLED = False or configure your own isolated broker. Test with prerecorded footage or in a stationary setting.
 
-### 📤 MQTT Message Example
+## Evaluation and limitations
 
-```json
-{
-  "status": "DROWSY",
-  "timestamp": "2026-01-18 14:32:10"
-}
-```
+The project illustrates the integration of machine learning, concurrent video processing, state transitions and hardware messaging. It is an experimental prototype, not a certified driver-monitoring or road-safety device. Camera placement, lighting, occlusion, individual differences and model errors can affect predictions. No independently verified accuracy, latency or safety certification is claimed.
 
----
+**Do not rely on this application for driving decisions or use it as a substitute for adequate rest.** Further work includes representative evaluation, robust hardware integration, automated testing and secure communication.
 
-## 🔌 ESP32 Alarm Logic
-
-* The ESP32 listens continuously to the MQTT topic.
-* When a `"DROWSY"` message is received:
-
-  * A buzzer is activated
-  * Optional LED indicator is triggered
-
-This ensures the driver receives **immediate physical feedback**.
-
----
-
-## 🖥️ Software Stack
-
-### PC Side
-
-* Python
-* OpenCV
-* NumPy
-* Dlib / MediaPipe
-* Scikit-learn
-* Paho-MQTT
-
-### IoT Side
-
-* ESP32 (Arduino Framework)
-* Wi-Fi
-* MQTT Client Library
-
----
-
-## ⏱️ Real-Time Performance
-
-* Processes video frames in milliseconds
-* Operates smoothly on standard webcams
-* No specialized hardware required
-
----
-
-## 🧩 Challenges & Solutions
-
-| Challenge             | Solution                     |
-| --------------------- | ---------------------------- |
-| Lighting variations   | Adaptive thresholds          |
-| Face angle changes    | Continuous landmark tracking |
-| False positives       | Time-based detection         |
-| Real-time constraints | Lightweight computations     |
-
----
-
-## 🚀 Future Improvements
-
-* Deep learning-based eye state classification
-* Mobile deployment
-* Vehicle CAN bus integration
-* Driver personalization profiles
-
----
-
-## 👨‍💻 Author
-
-**Bashar Alkhawlani**
-Computer Engineering Student
-AI • Computer Vision • Embedded Systems
-
----
-
-## ⭐ Why This Project Stands Out
-
-* Real-world safety application
-* Real-time computer vision
-* IoT + AI integration
-* Physical hardware interaction
-* Industry-relevant architecture
-
----
-
-*If this project helped you, feel free to give it a ⭐ on GitHub!*
+**Author:** Bashar Alkhawlani — AI, Computer Vision & Embedded Systems.
